@@ -21,6 +21,7 @@ import Login from './screens/Login';
 import OAuthConsent from './screens/OAuthConsent';
 import WhatsAppSettings from './screens/WhatsAppSettings';
 import AccountSettings from './screens/AccountSettings';
+import WebsiteEnquiryAlerts from './components/WebsiteEnquiryAlerts';
 import { supabase } from './supabaseClient';
 import { IconBack } from './icons';
 
@@ -113,6 +114,9 @@ export default function App() {
       {renderMain()}
     </motion.div>
   );
+  const enquiryAlerts = (
+    <WebsiteEnquiryAlerts key={session.user.id} userId={session.user.id} onOpenChat={openChat} />
+  );
 
   if (isMobile) {
     return (
@@ -126,6 +130,7 @@ export default function App() {
           )}
         </div>
         <main style={{ flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column', background: 'var(--app-bg)' }}>
+          {enquiryAlerts}
           {content}
         </main>
         <BottomNav screen={screen} onNav={navigate} />
@@ -137,6 +142,7 @@ export default function App() {
     <div style={{ display: 'flex', height: '100vh', width: '100%', overflow: 'hidden', background: 'var(--app-bg)', fontFamily: 'var(--font-sans)' }}>
       <Sidebar screen={screen} onNav={navigate} />
       <main style={{ flex: 1, minWidth: 0, height: '100%', overflow: 'hidden', display: 'flex', flexDirection: 'column', background: 'var(--app-bg)' }}>
+        {enquiryAlerts}
         {content}
       </main>
     </div>
