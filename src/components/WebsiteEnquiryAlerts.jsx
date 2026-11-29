@@ -48,12 +48,31 @@ export default function WebsiteEnquiryAlerts({ userId, onOpenChat }) {
     };
   }, []);
 
+  useEffect(() => {
+    try { localStorage.setItem(storageKey, JSON.stringify(seen)); } catch { /* Keep this session's dismissal. */ }
+  }, [storageKey, seen]);
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const reference = url.searchParams.get('websiteEnquiry');
+    if (!reference) return;
+    let active = true;
+    supabase.from('website_enquiry_alerts').select('enquiry_id, contact_id')
+      .eq('enquiry_id', reference).maybeSingle().then(({ data, error }) => {
+        if (!active || error) return;
+        url.searchParams.delete('websiteEnquiry');
+        window.history.replaceState(window.history.state, '', url);
+        if (!data) return;
+        setOpenContact(data.contact_id);
+        setSeen(ids => [data.enquiry_id, ...ids.filter(id => id !== data.enquiry_id)].slice(0, 100));
+      });
+    return () => { active = false; };
+  }, []);
+
   const alert = alerts.find(row => !seen.includes(row.enquiry_id));
 
   function markSeen() {
-    const next = [alert.enquiry_id, ...seen].slice(0, 100);
-    setSeen(next);
-    try { localStorage.setItem(storageKey, JSON.stringify(next)); } catch { /* Keep this session's dismissal. */ }
+    setSeen(ids => [alert.enquiry_id, ...ids].slice(0, 100));
   }
 
   return (

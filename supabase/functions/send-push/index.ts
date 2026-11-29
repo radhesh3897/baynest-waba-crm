@@ -33,7 +33,8 @@ serve(async (req: Request) => {
   });
 
   const db = createClient(SUPABASE_URL, SERVICE_ROLE);
-  const { data: subs } = await db.from("push_subscriptions").select("endpoint, p256dh, auth");
+  const { data: subs } = await db.from("push_subscriptions").select("endpoint, p256dh, auth")
+    .eq("website_leads", false);
 
   let sent = 0;
   const gone: string[] = [];

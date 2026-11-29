@@ -98,7 +98,7 @@ export default function App() {
     if (screen === 'campaigns')  return <Campaigns />;
     if (screen === 'leads-overview') return <LeadsOverview />;
     if (screen === 'whatsapp')   return <WhatsAppSettings />;
-    if (screen === 'account')    return <AccountSettings />;
+    if (screen === 'account')    return <AccountSettings userId={session.user.id} />;
     if (STUBS.includes(screen))  return <Stub screen={screen} />;
     return null;
   }

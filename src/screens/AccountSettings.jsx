@@ -6,7 +6,7 @@ import {
 } from '../liveData';
 import { useIsMobile } from '../useIsMobile';
 import { IconX, IconWhatsApp, IconDb, IconMail, IconZap, IconTemplate, IconPeople } from '../icons';
-import { enablePush, disablePush, pushStatus, pushSupported } from '../push';
+import { enablePush, disablePush, pushStatus, websitePushKey } from '../push';
 import CalendarSettings from '../components/CalendarSettings';
 
 const CARD = { background: '#fff', border: '1px solid rgba(27,76,94,.10)', borderRadius: 16, padding: 22, marginBottom: 18 };
@@ -39,7 +39,7 @@ function ConnRow({ Icon, label, value, ok }) {
   );
 }
 
-export default function AccountSettings() {
+export default function AccountSettings({ userId }) {
   const isMobile = useIsMobile();
   const [sections, setSections] = useState(DEFAULT_SECTIONS);
   const [savingStages, setSavingStages] = useState(false);
@@ -49,6 +49,8 @@ export default function AccountSettings() {
   const [addingMember, setAddingMember] = useState(false);
   const [conn, setConn] = useState(null);
   const [push, setPush] = useState('default');
+  const [websiteKey, setWebsiteKey] = useState(null);
+  const [pushReady, setPushReady] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
   const [pushMsg, setPushMsg] = useState('');
 
@@ -56,7 +58,11 @@ export default function AccountSettings() {
     setPushMsg(''); setPushBusy(true);
     try {
       if (push === 'enabled') { await disablePush(); setPush('default'); setPushMsg('Notifications turned off on this device.'); }
-      else { await enablePush(); setPush('enabled'); setPushMsg('✅ Notifications enabled on this device. You’ll get a push for every new lead.'); }
+      else {
+        await enablePush(userId, websiteKey);
+        setPush('enabled');
+        setPushMsg(websiteKey ? 'Website enquiry alerts are on for this device.' : 'Notifications are on for this device.');
+      }
     } catch (e) { setPushMsg(e.message || 'Could not enable notifications.'); }
     setPushBusy(false);
   }
@@ -64,7 +70,6 @@ export default function AccountSettings() {
   useEffect(() => {
     getStageConfig().then(setSections);
     getTeamLive().then(setTeam);
-    pushStatus().then(setPush);
     (async () => {
       const [s, tpls, flows] = await Promise.all([getSettings(), getTemplatesLive(), getFlowList()]);
       setConn({
@@ -75,6 +80,24 @@ export default function AccountSettings() {
       });
     })();
   }, []);
+
+  useEffect(() => {
+    let live = true;
+    setPushReady(false);
+    (async () => {
+      try {
+        const key = await websitePushKey(userId);
+        const status = await pushStatus(Boolean(key));
+        if (!live) return;
+        setWebsiteKey(key);
+        setPush(status);
+        setPushReady(true);
+      } catch (error) {
+        if (live) setPushMsg(error.message);
+      }
+    })();
+    return () => { live = false; };
+  }, [userId]);
 
   function editSection(key, next) { setSections(s => ({ ...s, [key]: next })); }
   async function saveStages() {
@@ -182,7 +205,8 @@ export default function AccountSettings() {
 
         {/* ── NOTIFICATIONS ── */}
         <div style={CARD}>
-          <SectionHead Icon={IconMail} title="Phone notifications" sub="Get a push on this device when a new Meta lead arrives." />
+          <SectionHead Icon={IconMail} title={websiteKey ? 'Website lead notifications' : 'Phone notifications'}
+            sub={websiteKey ? 'Get notified about new website enquiries even when the CRM is closed.' : 'Get a push on this device when a new Meta lead arrives.'} />
           {push === 'unsupported' ? (
             <div style={{ fontSize: 12.5, color: 'rgba(27,76,94,.55)', lineHeight: 1.55 }}>
               This browser can’t do push. <b>On iPhone:</b> add this app to your Home Screen first (Safari → Share → Add to Home Screen), then open it from the icon and enable here. Works directly in Chrome on Android/desktop.
@@ -193,13 +217,13 @@ export default function AccountSettings() {
             </div>
           ) : (
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-              <button onClick={togglePush} disabled={pushBusy} style={{
+              <button onClick={togglePush} disabled={pushBusy || !pushReady} style={{
                 background: push === 'enabled' ? '#fff' : 'var(--brand-accent-soft)',
                 color: push === 'enabled' ? '#C7503B' : 'var(--brand-primary-dark)',
                 border: push === 'enabled' ? '1px solid rgba(199,80,59,.3)' : 'none',
                 fontSize: 13.5, fontWeight: 800, padding: '11px 18px', borderRadius: 10, cursor: pushBusy ? 'default' : 'pointer', opacity: pushBusy ? 0.7 : 1,
               }}>
-                {pushBusy ? 'Working…' : push === 'enabled' ? 'Turn off notifications' : 'Enable notifications'}
+                {!pushReady ? 'Checking notifications…' : pushBusy ? 'Working…' : push === 'enabled' ? 'Turn off notifications' : 'Enable notifications'}
               </button>
               <span style={{ fontSize: 12, fontWeight: 700, color: push === 'enabled' ? '#3B6B45' : 'rgba(27,76,94,.5)' }}>
                 {push === 'enabled' ? '● On for this device' : '○ Off'}

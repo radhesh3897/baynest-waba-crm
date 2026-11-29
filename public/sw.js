@@ -38,19 +38,25 @@ self.addEventListener('push', (e) => {
       badge: '/icon-192.png',
       data: { url: d.url || '/' },
       tag: d.tag || 'baynest-lead',
-      renotify: true,
+      renotify: d.renotify ?? true,
     })
   );
 });
 
-// Tapping the notification focuses an open tab or opens the app.
+// Tapping a website alert opens the matching enquiry in the signed-in CRM.
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
-  const url = (e.notification.data && e.notification.data.url) || '/';
+  const target = new URL(e.notification.data?.url || '/', self.location.origin);
+  if (target.origin !== self.location.origin) return;
   e.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((cs) => {
-      for (const c of cs) { if ('focus' in c) return c.focus(); }
-      return self.clients.openWindow(url);
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (clients) => {
+      const existing = clients.find(client => 'focus' in client);
+      if (!existing) return self.clients.openWindow(target.href);
+      if (target.searchParams.has('websiteEnquiry') && existing.url !== target.href) {
+        const opened = await existing.navigate(target.href).catch(() => null);
+        return opened?.focus() ?? self.clients.openWindow(target.href);
+      }
+      return existing.focus();
     })
   );
 });

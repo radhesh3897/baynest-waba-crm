@@ -18,17 +18,29 @@ export function pushSupported() {
   return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 }
 
-export async function pushStatus() {
+export async function websitePushKey(userId) {
+  const { data, error } = await supabase.from('website_push_recipients')
+    .select('vapid_public_key').eq('user_id', userId).maybeSingle();
+  if (error) throw new Error('Could not check website notification settings.');
+  return data?.vapid_public_key ?? null;
+}
+
+export async function pushStatus(websiteLeads = false) {
   if (!pushSupported()) return 'unsupported';
   if (Notification.permission === 'denied') return 'denied';
   const reg = await navigator.serviceWorker.ready.catch(() => null);
   const sub = reg && (await reg.pushManager.getSubscription());
-  if (sub) return 'enabled';
+  if (sub) {
+    const { data, error } = await supabase.from('push_subscriptions').select('id')
+      .eq('endpoint', sub.endpoint).eq('website_leads', websiteLeads).maybeSingle();
+    if (error) throw new Error('Could not check registration for this device.');
+    if (data) return 'enabled';
+  }
   return Notification.permission === 'granted' ? 'granted' : 'default';
 }
 
 // Must be called from a user gesture (button tap).
-export async function enablePush() {
+export async function enablePush(userId, websiteKey) {
   if (!pushSupported()) {
     throw new Error('Push notifications aren’t supported here. On iPhone, first add this app to your Home Screen, then open it and try again.');
   }
@@ -36,19 +48,24 @@ export async function enablePush() {
   if (perm !== 'granted') throw new Error('Notification permission was not granted.');
 
   const reg = await navigator.serviceWorker.ready;
+  const key = urlB64ToUint8Array(websiteKey || VAPID_PUBLIC);
   let sub = await reg.pushManager.getSubscription();
+  if (sub) {
+    const registeredKey = new Uint8Array(sub.options.applicationServerKey ?? []);
+    if (registeredKey.length !== key.length || key.some((byte, i) => byte !== registeredKey[i])) {
+      await disablePush();
+      sub = null;
+    }
+  }
   if (!sub) {
     sub = await reg.pushManager.subscribe({
       userVisibleOnly: true,
-      applicationServerKey: urlB64ToUint8Array(VAPID_PUBLIC),
+      applicationServerKey: key,
     });
   }
   const j = sub.toJSON();
-  let email = null;
-  try { const { data } = await supabase.auth.getUser(); email = data?.user?.email ?? null; } catch (_) { /* ignore */ }
-
   const { error } = await supabase.from('push_subscriptions').upsert(
-    { endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, user_email: email },
+    { endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, user_id: userId, website_leads: Boolean(websiteKey) },
     { onConflict: 'endpoint' }
   );
   if (error) throw new Error(error.message);
@@ -59,7 +76,8 @@ export async function disablePush() {
   const reg = await navigator.serviceWorker.ready.catch(() => null);
   const sub = reg && (await reg.pushManager.getSubscription());
   if (sub) {
-    try { await supabase.from('push_subscriptions').delete().eq('endpoint', sub.toJSON().endpoint); } catch (_) { /* ignore */ }
+    const { error } = await supabase.from('push_subscriptions').delete().eq('endpoint', sub.endpoint);
+    if (error) throw new Error('Could not remove this device from notifications.');
     await sub.unsubscribe();
   }
   return true;
