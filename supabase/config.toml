@@ -406,6 +406,9 @@ verify_jwt = false
 
 [functions.website-lead-push]
 verify_jwt = false
+
+[functions.meta-qualified-stage]
+verify_jwt = false
 [functions.sync-templates]
 verify_jwt = false
 [functions.sync-forms]
